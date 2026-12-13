@@ -1,0 +1,40 @@
+name: Fabriquer l'APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Décompresser le projet
+        run: unzip -o mes-repas.zip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Préparer la clé de signature
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/cle.p12"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/cle.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secrets de signature absents, les mises à jour ne s'installeront pas par-dessus."
+          fi
+      - name: Compiler
+        run: gradle --no-daemon assembleRelease
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk mes-repas.apk
+          gh release create "v${{ github.run_number }}" mes-repas.apk --title "Mes repas v${{ github.run_number }}" --notes "Téléchargez mes-repas.apk puis ouvrez-le sur votre téléphone."
